@@ -415,6 +415,7 @@ function startServiceWorker() {
 }
 
 onAuthStateChanged(auth, async (u) => {
+  if (u) anantfNote = '';   // signed in again: an earlier sign-out line must not come back at the next sign-out
   // Nobody signed in on this device when the page opens: try the anantf sign-in once, quietly. On success the next
   // auth change renders the app; "Loading…" stays meanwhile, so the signed-out page does not flash first.
   if (!u && !user && !anantfTried) {
