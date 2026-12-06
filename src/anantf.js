@@ -16,12 +16,15 @@ export const signInUrl = (loc) => `${ANANTF_ID}/signin?return=${encodeURICompone
 
 // -> { ok: true } | { error: 'off' | 'signed-out' | 'no-tag' | 'offline' | 'not-configured' | 'firebase-unavailable' | 'error' }
 // silent: the try on page load (skipped after a sign-out here); otherwise a tap on the button, which clears the flag.
-export async function tryAnantf({ silent = false, available, fetchFn, signIn, store }) {
+// timeoutMs: the quiet try holds "Loading…" on screen, so it gives up after a few seconds (the buttons still work).
+export async function tryAnantf({ silent = false, available, fetchFn, signIn, store, timeoutMs = 0 }) {
   if (!available) return { error: 'off' };
   if (silent && store.get(OFF_KEY)) return { error: 'off' };
   if (!silent) store.set(OFF_KEY, null);
+  const signal = timeoutMs && typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined;
   let res;
-  try { res = await fetchFn(TOKEN_URL, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }); } catch { return { error: 'offline' }; }
+  try { res = await fetchFn(TOKEN_URL, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal }); }
+  catch (e) { return { error: e?.name === 'TimeoutError' || e?.name === 'AbortError' ? 'timeout' : 'offline' }; }
   let body = null;
   try { body = await res.json(); } catch { /* not JSON: an error page */ }
   if (!body || typeof body.token !== 'string' || !body.token) return { error: typeof body?.error === 'string' ? body.error : 'error' };
@@ -34,5 +37,6 @@ export function anantfMessage(error) {
   if (error === 'no-tag') return 'Your anantf account has no Journal club access yet. Ask an admin to add the Journal club tag on the anantf People page, or open your invite link and sign in with Google.';
   if (error === 'offline') return 'You are offline. Try again when you are back online.';
   if (!error || error === 'off' || error === 'signed-out') return '';
+  if (error === 'timeout') return 'The anantf sign-in is slow right now. Try Sign in with anantf again, or use Sign in with Google.';
   return 'The anantf sign-in is not working right now. Use Sign in with Google instead.';
 }

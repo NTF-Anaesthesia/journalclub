@@ -121,6 +121,11 @@ test('page: refusals are passed back and nothing signs in', async () => {
   }
   const off = await tryAnantf({ available: true, store: memStore(), fetchFn: async () => { throw new TypeError('offline'); }, signIn: async () => {} });
   assert.deepEqual(off, { error: 'offline' });
+  const slow = await tryAnantf({ available: true, store: memStore(), timeoutMs: 20, signIn: async () => {},
+    fetchFn: (u, o) => new Promise((_, rej) => { const keep = setTimeout(() => {}, 1000); o.signal.addEventListener('abort', () => { clearTimeout(keep); rej(o.signal.reason); }); }) });
+  // (Node does not keep itself alive for AbortSignal.timeout's timer; the stand-in fetch holds a timer of its own)
+  assert.deepEqual(slow, { error: 'timeout' });
+  assert.match(anantfMessage('timeout'), /slow/);
   const bad = await tryAnantf({ available: true, store: memStore(), fetchFn: answer(200, { token: 'tok' }), signIn: async () => { throw new Error('auth/invalid-custom-token'); } });
   assert.deepEqual(bad, { error: 'error' });
 });

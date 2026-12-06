@@ -52,7 +52,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // The anantf sign-in (src/anantf.js): silent on load, a button on the signed-out page; Google stays beside it.
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private mode */ } } };
-const anantf = (silent) => tryAnantf({ silent, available: !emulator && anantfHost(location.hostname),
+const anantf = (silent) => tryAnantf({ silent, available: !emulator && anantfHost(location.hostname), timeoutMs: silent ? 6000 : 15000,
   fetchFn: (u, o) => fetch(u, o), signIn: (t) => signInWithCustomToken(auth, t), store });
 let anantfNote = '';   // why the last anantf try did not sign in, shown on the signed-out page
 let anantfTried = false;

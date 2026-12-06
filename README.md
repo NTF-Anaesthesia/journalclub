@@ -54,7 +54,7 @@ same-origin only, it passes only the `__Secure-ntf_sid` cookie to `ntf-id` over 
 Firebase user is the person's existing one, found by their email, so their `members/<uid>` row, library, notes and
 history stay theirs, and the rules (unchanged) see the same uid and email.
 
-- On load, with nobody signed in, the page tries this once, quietly. After a sign-out here the quiet try is skipped on
+- On load, with nobody signed in, the page tries this once, quietly (giving up after 6 s). After a sign-out here the quiet try is skipped on
   that device until a sign-in button is used (`localStorage` flag `jc.anantf-off`, no token).
 - The signed-out page shows "Sign in with anantf" first and "Sign in with Google" beside it. Invite links (`#/join/…`)
   and the Google button work as before.
