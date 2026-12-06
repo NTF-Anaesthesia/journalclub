@@ -8,7 +8,8 @@ Journal club and paper library for the department, at journalclub.anantf.com. Me
   `test/kit.test.js`). The core theme sits in the cascade layer `kit`, so the NTF kit and `style.css` win; `kitoff` takes
   bare elements back to the browser's own. Light only. `SHOTS=1` runs `e2e/shots.spec.js`, a side-by-side look check
   against another build on port 5001.
-- `worker/index.js`: Cloudflare Worker serving `public/` (`wrangler.jsonc`) and the members-only API:
+- `worker/index.js`: Cloudflare Worker serving `public/` (`wrangler.jsonc`), `/ntf/firebase-token` (the anantf
+  sign-in, below) and the members-only API:
   `GET /api/lookup?id=<DOI or PMID>` (Crossref, PubMed, Unpaywall; `worker/lookup.js`) and `/api/file/<paper>`
   (PDFs in the private R2 bucket `journalclub-files`), and `/api/slides/<session>` (`worker/slides.js`). The Worker has no service account: it reads the caller's own
   member row from the Firestore REST API with the caller's ID token, so the rules decide.
@@ -42,6 +43,26 @@ Journal club and paper library for the department, at journalclub.anantf.com. Me
   (old vote and rota data stay in Firestore, unreadable by the rules). Admins set the club's usual weekday in Admin.
 - `firestore.rules`: members read only their own row, admins manage members and invites; joining needs an unused, unexpired invite.
 - Tests: `npm run test:unit` (lookups on saved fixtures in `test/fixtures/`, DOI finder, Worker API, D1 search and backfill), `npm run test:rules` (Firestore emulator, needs Java) and `npm run test:e2e` (Playwright at 390 px).
+
+## The anantf sign-in
+
+Members signed in at the shared anantf sign-in (id.anantf.com, repo `NTF-Anaesthesia/ntf-id`) who hold its Journal club
+tag open the club without a second sign-in. The page asks this Worker for `GET /ntf/firebase-token` (`worker/ntf.js`):
+same-origin only, it passes only the `__Secure-ntf_sid` cookie to `ntf-id` over the service binding `ID`
+(`wrangler.jsonc`), and answers `{ token }` (a one-hour Firebase custom token) or `{ error }` (`signed-out` 401,
+`no-tag` 403, others 503), never cached. The page swaps the token with `signInWithCustomToken` (`src/anantf.js`): the
+Firebase user is the person's existing one, found by their email, so their `members/<uid>` row, library, notes and
+history stay theirs, and the rules (unchanged) see the same uid and email.
+
+- On load, with nobody signed in, the page tries this once, quietly. After a sign-out here the quiet try is skipped on
+  that device until a sign-in button is used (`localStorage` flag `jc.anantf-off`, no token).
+- The signed-out page shows "Sign in with anantf" first and "Sign in with Google" beside it. Invite links (`#/join/…`)
+  and the Google button work as before.
+- Who is a member stays the `members/<uid>` row. ntf-id's admins give or take the Journal club tag on its People page;
+  with ntf-id's row sync on for `journalclub`, that writes or deletes the row (service account in ntf-id, not here), so a
+  removed tag cuts access at once: the rules and this Worker's API read the row on every call.
+- Only on the real host (`*.anantf.com`): never on localhost or with the emulator, so the e2e tests use the old path.
+  `test/ntf.test.js` covers the Worker route and the page logic; `rules-test/rules.test.js` the custom sign-in.
 
 ## First admin
 

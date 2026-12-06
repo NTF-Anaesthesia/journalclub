@@ -1,7 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import {
   getAuth, GoogleAuthProvider, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged,
-  connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword,
+  connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithCustomToken,
 } from 'firebase/auth';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator,
@@ -14,6 +14,7 @@ import { refresh as refreshOffline, clearAll as clearOffline, usage as offlineUs
 import { renderDeckRoute, DECK_ROUTES } from './decks.js';
 import { renderClubRoute, CLUB_ROUTES, loadClub, loadTemplate, saveClub, saveTemplate, fieldEditor } from './club.js';
 import { startKit } from './kit.js';
+import { anantfHost, signInUrl, tryAnantf, anantfMessage, OFF_KEY } from './anantf.js';
 
 startKit();
 
@@ -47,6 +48,14 @@ const $ = (sel) => document.querySelector(sel);
 const view = $('#view');
 const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// The anantf sign-in (src/anantf.js): silent on load, a button on the signed-out page; Google stays beside it.
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private mode */ } } };
+const anantf = (silent) => tryAnantf({ silent, available: !emulator && anantfHost(location.hostname),
+  fetchFn: (u, o) => fetch(u, o), signIn: (t) => signInWithCustomToken(auth, t), store });
+let anantfNote = '';   // why the last anantf try did not sign in, shown on the signed-out page
+let anantfTried = false;
 
 let user = null;       // Firebase user or null
 let member = null;     // members/{uid} data or null
@@ -164,7 +173,7 @@ async function renderMe() {
     <p><button id="out" class="danger-btn">Sign out</button></p></section>`);
   const sa = page.querySelector('#sauth');
   if (sa) sa.onchange = () => setShowAuthors(sa.checked);
-  page.querySelector('#out').onclick = async () => { await clearOffline().catch(() => {}); signOut(auth); };
+  page.querySelector('#out').onclick = async () => { store.set(OFF_KEY, '1'); await clearOffline().catch(() => {}); signOut(auth); };
   page.querySelector('#diag').onclick = async () => {
     const text = diagnostics(), msg = page.querySelector('#diagmsg');
     try { await navigator.clipboard.writeText(text); msg.textContent = 'Copied.'; } catch { msg.textContent = text; }
@@ -179,9 +188,23 @@ async function renderMe() {
 function signInButton() {
   const b = el('<button class="primary" id="gsign">Sign in with Google</button>');
   b.onclick = async () => {
+    store.set(OFF_KEY, null);
     // Redirect, not popup: popups lose their way back in installed web apps (Firefox web app, home-screen apps).
     try { await signInWithRedirect(auth, new GoogleAuthProvider()); }
     catch (e) { alert('Sign-in failed: ' + e.code); }
+  };
+  return b;
+}
+
+function anantfButton(note) {
+  const b = el('<button class="primary" id="asign">Sign in with anantf</button>');
+  b.onclick = async () => {
+    b.disabled = true;
+    const r = await anantf(false);
+    b.disabled = false;
+    if (r.ok) return; // the auth change renders the app
+    if (r.error === 'signed-out') { location.href = signInUrl(location); return; }
+    note.textContent = anantfMessage(r.error);
   };
   return b;
 }
@@ -196,14 +219,19 @@ function renderSignedOut() {
       <li><strong>Saved</strong><span>Your starred papers and reading lists, also offline.</span></li>
     </ul>
     <p class="actions" id="signin"></p>
+    <p class="muted" id="anote" role="status"></p>
     <p class="muted">Members only. Got an invite link? Open it, then sign in with Google.</p></section>`);
-  card.querySelector('#signin').append(signInButton());
+  const note = card.querySelector('#anote');
+  note.textContent = anantfNote;
+  const google = signInButton();
+  if (!emulator && anantfHost(location.hostname)) { google.classList.remove('primary'); card.querySelector('#signin').append(anantfButton(note), ' '); }
+  card.querySelector('#signin').append(google);
   view.replaceChildren(card);
 }
 
 function renderNotMember() {
   const card = el(`<section class="card"><h1>Not a member yet</h1>
-    <p>${esc(user.email)} is not on the members list. Ask an admin for an invite link.</p></section>`);
+    <p>${esc(user.email)} is not on the members list. Ask an admin for an invite link, or to add the Journal club tag on the anantf People page.</p></section>`);
   view.replaceChildren(card);
 }
 
@@ -374,6 +402,14 @@ function startServiceWorker() {
 }
 
 onAuthStateChanged(auth, async (u) => {
+  // Nobody signed in on this device when the page opens: try the anantf sign-in once, quietly. On success the next
+  // auth change renders the app; "Loading…" stays meanwhile, so the signed-out page does not flash first.
+  if (!u && !user && !anantfTried) {
+    anantfTried = true;
+    const r = await anantf(true);
+    if (r.ok || auth.currentUser) return; // signed in meanwhile (here or in another tab): that auth change renders
+    anantfNote = anantfMessage(r.error);
+  }
   const was = user;
   user = u;
   if (!u && was) await clearOffline().catch(() => {}); // signed out, in this tab or another

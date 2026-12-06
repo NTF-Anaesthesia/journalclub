@@ -1,6 +1,6 @@
 // App shell offline. Network first, so a deploy is picked up at once; the cached copy answers when the network
-// does not. Hashed chunks never change and are served from the cache first. /api/ and sign-in (/__/) are never
-// touched here: PDFs for offline reading are kept by the page itself (src/offline.js), not by this worker.
+// does not. Hashed chunks never change and are served from the cache first. /api/, sign-in (/__/) and the anantf
+// sign-in token (/ntf/) are never touched here: PDFs for offline reading are kept by the page itself (src/offline.js), not by this worker.
 const SHELL = 'jc-shell-v2';
 const CORE = ['/', '/style.css', '/app.js', '/manifest.webmanifest', '/pdf.worker.min.mjs'];
 const KIT = 'https://design.anantf.com/';
@@ -23,7 +23,7 @@ self.addEventListener('message', (e) => {
   if (e.data?.type !== 'precache') return;
   const urls = (e.data.urls || []).filter((u) => typeof u === 'string' && (u.startsWith(self.location.origin + '/') || u.startsWith(KIT) || u.startsWith(UI)));
   e.waitUntil(caches.open(SHELL).then((c) => Promise.allSettled(urls.map(async (u) => {
-    if (u.includes('/api/') || u.includes('/__/') || await c.match(u)) return;
+    if (u.includes('/api/') || u.includes('/__/') || u.includes('/ntf/') || await c.match(u)) return;
     await c.add(u);
   }))));
 });
@@ -34,7 +34,7 @@ self.addEventListener('fetch', (e) => {
   const own = url.origin === self.location.origin;
   if (req.url.startsWith(UI)) { e.respondWith(cacheFirst(req)); return; }
   if (!own && !req.url.startsWith(KIT)) return;
-  if (own && (url.pathname.startsWith('/api/') || url.pathname.startsWith('/__/') || url.pathname === '/sw.js')) return;
+  if (own && (url.pathname.startsWith('/api/') || url.pathname.startsWith('/__/') || url.pathname.startsWith('/ntf/') || url.pathname === '/sw.js')) return;
   if (own && url.pathname.startsWith('/chunks/')) { e.respondWith(cacheFirst(req)); return; }
   e.respondWith(networkFirst(req, req.mode === 'navigate' ? '/' : null));
 });

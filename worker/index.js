@@ -9,6 +9,7 @@ import { lookup } from './lookup.js';
 import { cleanPages, indexPages, indexNotes, removeFromIndex, search, indexedPapers, firstPages } from './search.js';
 import { enrich } from './enrich.js';
 import { MAX_SLIDES, pullUrls, pull, storeSlides, serveSlides, deleteSlides } from './slides.js';
+import { TOKEN_PATH, firebaseToken } from './ntf.js';
 
 const AUTH_HELPER = 'https://journalclub-anantf.firebaseapp.com';
 const FIRESTORE = 'https://firestore.googleapis.com/v1/projects/journalclub-anantf/databases/(default)/documents';
@@ -296,6 +297,7 @@ export default {
     if (url.pathname.startsWith('/__/auth/') || url.pathname.startsWith('/__/firebase/')) {
       return fetch(new Request(AUTH_HELPER + url.pathname + url.search, request));
     }
+    if (url.pathname === TOKEN_PATH) return firebaseToken(request, env);
     if (url.pathname.startsWith('/api/')) return api(request, env);
     const res = await env.ASSETS.fetch(request);
     const h = new Headers(res.headers);
