@@ -17,7 +17,8 @@ export const signInUrl = (loc) => `${ANANTF_ID}/signin?return=${encodeURICompone
 // -> { ok: true } | { error: 'off' | 'signed-out' | 'no-tag' | 'offline' | 'not-configured' | 'firebase-unavailable' | 'error' }
 // silent: the try on page load (skipped after a sign-out here); otherwise a tap on the button, which clears the flag.
 // timeoutMs: the quiet try holds "Loading…" on screen, so it gives up after a few seconds (the buttons still work).
-export async function tryAnantf({ silent = false, available, fetchFn, signIn, store, timeoutMs = 0 }) {
+// signedIn: whether someone is signed in on this device right now (Firebase auth is shared between tabs).
+export async function tryAnantf({ silent = false, available, fetchFn, signIn, store, timeoutMs = 0, signedIn = () => false }) {
   if (!available) return { error: 'off' };
   if (silent && store.get(OFF_KEY)) return { error: 'off' };
   if (!silent) store.set(OFF_KEY, null);
@@ -28,8 +29,26 @@ export async function tryAnantf({ silent = false, available, fetchFn, signIn, st
   let body = null;
   try { body = await res.json(); } catch { /* not JSON: an error page */ }
   if (!body || typeof body.token !== 'string' || !body.token) return { error: typeof body?.error === 'string' ? body.error : 'error' };
+  // The quiet try never replaces a person who signed in meanwhile (here or in another tab); a tap on the button does.
+  if (silent && signedIn()) return { error: 'signed-in' };
   try { await signIn(body.token); } catch { return { error: 'error' }; }
   return { ok: true };
+}
+
+// A person who came in through anantf (Firebase provider 'custom') and has since signed out at id.anantf.com (or been
+// removed) is signed out here too, on the next page load. Only a clear "signed-out" answer counts: offline, slow,
+// no tag or ntf-id down keep them signed in. Google sign-ins and every other provider are never touched.
+// -> 'signed-out' | 'keep'
+export async function followAnantf({ available, provider, fetchFn, timeoutMs = 0 }) {
+  if (!available || provider !== 'custom') return 'keep';
+  const signal = timeoutMs && typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined;
+  let res;
+  try { res = await fetchFn(TOKEN_URL, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal }); }
+  catch { return 'keep'; }
+  if (res.status !== 401) return 'keep';
+  let body = null;
+  try { body = await res.json(); } catch { return 'keep'; }
+  return body && body.error === 'signed-out' ? 'signed-out' : 'keep';
 }
 
 // What the signed-out page says after a try that did not sign the person in (empty: nothing to say).

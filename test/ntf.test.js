@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../worker/index.js';
-import { tryAnantf, anantfHost, signInUrl, anantfMessage, OFF_KEY } from '../src/anantf.js';
+import { tryAnantf, followAnantf, anantfHost, signInUrl, anantfMessage, OFF_KEY } from '../src/anantf.js';
 
 const URL_ = 'https://journalclub.anantf.com/ntf/firebase-token';
 const SID = '__Secure-ntf_sid=abc123';
@@ -155,4 +155,33 @@ test('page: hosts, the sign-in address and the messages', () => {
   assert.equal(anantfMessage('off'), '');
   assert.match(anantfMessage('no-tag'), /Journal club tag/);
   assert.match(anantfMessage('firebase-unavailable'), /Sign in with Google/);
+});
+
+test('page: the quiet try never replaces someone who signed in meanwhile (another tab); a tap still does', async () => {
+  let signed = 0;
+  const quiet = await tryAnantf({ silent: true, available: true, store: memStore(), fetchFn: answer(200, { token: 'tok' }),
+    signedIn: () => true, signIn: async () => { signed++; } });
+  assert.deepEqual(quiet, { error: 'signed-in' });
+  assert.equal(signed, 0);
+  const tap = await tryAnantf({ silent: false, available: true, store: memStore(), fetchFn: answer(200, { token: 'tok' }),
+    signedIn: () => true, signIn: async () => { signed++; } });
+  assert.deepEqual(tap, { ok: true });
+  assert.equal(signed, 1);
+});
+
+test('page: a user who came in through anantf is signed out here once anantf says signed out; nobody else ever is', async () => {
+  const calls = [];
+  const fetchFn = (status, body) => async (u) => { calls.push(u); return answer(status, body)(); };
+  assert.equal(await followAnantf({ available: true, provider: 'custom', fetchFn: fetchFn(401, { error: 'signed-out' }) }), 'signed-out');
+  // Google sign-ins, email links and anything else are left alone, and nothing is fetched for them
+  for (const provider of ['google.com', 'password', 'anonymous', undefined]) {
+    assert.equal(await followAnantf({ available: true, provider, fetchFn: fetchFn(401, { error: 'signed-out' }) }), 'keep');
+  }
+  assert.equal(calls.length, 1);
+  // offline, slow, no tag, ntf-id down, odd answers: keep the user
+  assert.equal(await followAnantf({ available: true, provider: 'custom', fetchFn: async () => { throw new TypeError('offline'); } }), 'keep');
+  for (const [s, b] of [[403, { error: 'no-tag' }], [503, { error: 'firebase-unavailable' }], [401, 'not json'], [200, { token: 't' }], [500, {}]]) {
+    assert.equal(await followAnantf({ available: true, provider: 'custom', fetchFn: answer(s, b) }), 'keep', `${s}`);
+  }
+  assert.equal(await followAnantf({ available: false, provider: 'custom', fetchFn: answer(401, { error: 'signed-out' }) }), 'keep');
 });
