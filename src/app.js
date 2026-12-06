@@ -14,7 +14,7 @@ import { refresh as refreshOffline, clearAll as clearOffline, usage as offlineUs
 import { renderDeckRoute, DECK_ROUTES } from './decks.js';
 import { renderClubRoute, CLUB_ROUTES, loadClub, loadTemplate, saveClub, saveTemplate, fieldEditor } from './club.js';
 import { startKit } from './kit.js';
-import { anantfHost, signInUrl, tryAnantf, followAnantf, anantfMessage, OFF_KEY } from './anantf.js';
+import { anantfHost, signInUrl, tryAnantf, followAnantf, followMessage, anantfMessage, OFF_KEY } from './anantf.js';
 
 startKit();
 
@@ -61,8 +61,11 @@ async function followAnantfOnce(u) {
   if (anantfFollowed || !anantfOn) return;
   anantfFollowed = true;
   const provider = await u.getIdTokenResult().then((t) => t.signInProvider, () => null);
-  const r = await followAnantf({ available: anantfOn, provider, timeoutMs: 8000, fetchFn: (x, o) => fetch(x, o) });
-  if (r === 'signed-out' && auth.currentUser && auth.currentUser.uid === u.uid) await signOut(auth).catch(() => {});
+  const r = await followAnantf({ available: anantfOn, provider, uid: u.uid, timeoutMs: 8000, fetchFn: (x, o) => fetch(x, o) });
+  if (r !== 'keep' && auth.currentUser && auth.currentUser.uid === u.uid) {
+    anantfNote = followMessage(r);   // shown on the signed-out page: never a silent sign-out
+    await signOut(auth).catch(() => {});
+  }
 }
 let anantfNote = '';   // why the last anantf try did not sign in, shown on the signed-out page
 let anantfTried = false;

@@ -35,20 +35,44 @@ export async function tryAnantf({ silent = false, available, fetchFn, signIn, st
   return { ok: true };
 }
 
-// A person who came in through anantf (Firebase provider 'custom') and has since signed out at id.anantf.com (or been
-// removed) is signed out here too, on the next page load. Only a clear "signed-out" answer counts: offline, slow,
-// no tag or ntf-id down keep them signed in. Google sign-ins and every other provider are never touched.
-// -> 'signed-out' | 'keep'
-export async function followAnantf({ available, provider, fetchFn, timeoutMs = 0 }) {
+// A person who came in through anantf (Firebase provider 'custom') is signed out here too, on the next page load, when
+// the anantf sign-in on this browser no longer stands for them: 'signed-out' when anantf clearly says signed out (or
+// they were removed); 'changed' when anantf now answers for someone else (a token for another Firebase user) or for
+// an account without the Journal club tag. Offline, slow, ntf-id down or odd answers keep them signed in. Google
+// sign-ins and every other provider are never touched. uid: the Firebase user signed in here now.
+// -> 'signed-out' | 'changed' | 'keep'
+export async function followAnantf({ available, provider, uid, fetchFn, timeoutMs = 0 }) {
   if (!available || provider !== 'custom') return 'keep';
   const signal = timeoutMs && typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined;
   let res;
   try { res = await fetchFn(TOKEN_URL, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal }); }
   catch { return 'keep'; }
-  if (res.status !== 401) return 'keep';
   let body = null;
   try { body = await res.json(); } catch { return 'keep'; }
-  return body && body.error === 'signed-out' ? 'signed-out' : 'keep';
+  if (!body) return 'keep';
+  if (res.status === 401) return body.error === 'signed-out' ? 'signed-out' : 'keep';
+  if (res.status === 403) return body.error === 'no-tag' ? 'changed' : 'keep';
+  if (res.status === 200 && uid && typeof body.token === 'string') {
+    const other = tokenUid(body.token);
+    return other && other !== uid ? 'changed' : 'keep';
+  }
+  return 'keep';
+}
+
+// The uid a Firebase custom token is for (its payload says so; the token is checked by Firebase, not here).
+export function tokenUid(token) {
+  try {
+    const p = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const uid = JSON.parse(atob(p + '='.repeat((4 - (p.length % 4)) % 4))).uid;
+    return typeof uid === 'string' ? uid : null;
+  } catch { return null; }
+}
+
+// What the signed-out page says after the follow step signed someone out (so it is never a silent sign-out).
+export function followMessage(r) {
+  if (r === 'signed-out') return 'You signed out of anantf.com, so Journal club signed you out too.';
+  if (r === 'changed') return 'The anantf.com sign-in on this browser is now a different account, or one without Journal club access, so Journal club signed you out. Tap Sign in with anantf to go on.';
+  return '';
 }
 
 // What the signed-out page says after a try that did not sign the person in (empty: nothing to say).
