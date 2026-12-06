@@ -1,7 +1,7 @@
 // App shell offline. Network first, so a deploy is picked up at once; the cached copy answers when the network
 // does not. Hashed chunks never change and are served from the cache first. /api/, sign-in (/__/) and the anantf
 // sign-in token (/ntf/) are never touched here: PDFs for offline reading are kept by the page itself (src/offline.js), not by this worker.
-const SHELL = 'jc-shell-v2';
+const SHELL = 'jc-shell-v3'; // v3: drops any /ntf/ answer an older worker kept
 const CORE = ['/', '/style.css', '/app.js', '/manifest.webmanifest', '/pdf.worker.min.mjs'];
 const KIT = 'https://design.anantf.com/';
 // The app core's theme at the version src/kit.js pins (test/kit.test.js keeps them in step): its import closure and

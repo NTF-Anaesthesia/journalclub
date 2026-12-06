@@ -397,7 +397,7 @@ function startServiceWorker() {
     const sw = (await navigator.serviceWorker.ready).active;
     // The reader and PDF.js load on demand: fetch them now so they are cached before the first flight.
     await Promise.allSettled([import('./reader.js'), fetch('/pdf.worker.min.mjs')]);
-    sw?.postMessage({ type: 'precache', urls: performance.getEntriesByType('resource').map((e) => e.name).filter((n) => !n.includes('/api/')) });
+    sw?.postMessage({ type: 'precache', urls: performance.getEntriesByType('resource').map((e) => e.name).filter((n) => !n.includes('/api/') && !n.includes('/ntf/')) });
   }).catch(() => {});
 }
 
