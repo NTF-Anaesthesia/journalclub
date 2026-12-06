@@ -614,3 +614,36 @@ test('decks: any member adds one as its maker; the maker and admins edit or dele
   await assertSucceeds(updateDoc(doc(as('admin1', 'a@x.org'), 'decks/d1'), { title: 'Airway', changedAt: serverTimestamp() }));
   await assertSucceeds(deleteDoc(doc(m, 'decks/d1')));
 });
+
+// The anantf sign-in (worker/ntf.js): ntf-id signs a Firebase custom token for the member's existing user, so the
+// rules see the same uid and email (provider "custom"); ntf-id's service account writes or deletes members/<uid>
+// when the Journal club tag is given or taken (rules bypassed, as an admin SDK does). Rules unchanged.
+const asCustom = (uid, email) => env.authenticatedContext(uid, { email, email_verified: true, firebase: { sign_in_provider: 'custom' } }).firestore();
+
+test('anantf sign-in: a member keeps the same row and library; an admin stays admin', async () => {
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'papers/k1'), { ...newPaper('mem1'), addedAt: new Date() }));
+  const m = asCustom('mem1', 'm@x.org');
+  await assertSucceeds(getDoc(doc(m, 'members/mem1')));
+  await assertSucceeds(getDoc(doc(m, 'papers/k1')));
+  await assertSucceeds(updateDoc(doc(m, 'papers/k1'), { why: 'still mine' }));
+  await assertFails(getDocs(collection(m, 'members')));
+  await assertSucceeds(getDocs(collection(asCustom('admin1', 'a@x.org'), 'members')));
+});
+
+test('anantf sign-in: a row written by ntf-id admits a new member; deleting it (tag removed) refuses them at once', async () => {
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'papers/k2'), { ...newPaper('mem1'), addedAt: new Date() }));
+  const n = asCustom('jc9', 'new@x.org');
+  await assertFails(getDoc(doc(n, 'papers/k2')));
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'members/jc9'),
+    { email: 'new@x.org', name: 'New', role: 'member', inviteId: 'ntf-id', joinedAt: new Date() }));
+  await assertSucceeds(getDoc(doc(n, 'papers/k2')));
+  await env.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore(), 'members/jc9')));
+  await assertFails(getDoc(doc(n, 'papers/k2')));
+});
+
+test('anantf sign-in: nobody writes an "ntf-id" row for themselves (it is not an invite)', async () => {
+  const n = asCustom('jc8', 'n8@x.org');
+  await assertFails(setDoc(doc(n, 'members/jc8'), { email: 'n8@x.org', name: 'N', role: 'member', inviteId: 'ntf-id', joinedAt: serverTimestamp() }));
+  // the old invite links still work for a person signed in this way
+  await assertSucceeds(redeem(n, 'jc8', 'n8@x.org', 'good'));
+});
