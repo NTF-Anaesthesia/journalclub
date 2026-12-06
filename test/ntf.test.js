@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../worker/index.js';
-import { tryAnantf, followAnantf, anantfHost, signInUrl, anantfMessage, OFF_KEY } from '../src/anantf.js';
+import { tryAnantf, followAnantf, followMessage, tokenUid, anantfHost, signInUrl, anantfMessage, OFF_KEY } from '../src/anantf.js';
 
 const URL_ = 'https://journalclub.anantf.com/ntf/firebase-token';
 const SID = '__Secure-ntf_sid=abc123';
@@ -180,8 +180,24 @@ test('page: a user who came in through anantf is signed out here once anantf say
   assert.equal(calls.length, 1);
   // offline, slow, no tag, ntf-id down, odd answers: keep the user
   assert.equal(await followAnantf({ available: true, provider: 'custom', fetchFn: async () => { throw new TypeError('offline'); } }), 'keep');
-  for (const [s, b] of [[403, { error: 'no-tag' }], [503, { error: 'firebase-unavailable' }], [401, 'not json'], [200, { token: 't' }], [500, {}]]) {
+  for (const [s, b] of [[503, { error: 'firebase-unavailable' }], [401, 'not json'], [200, { token: 't' }], [500, {}]]) {
     assert.equal(await followAnantf({ available: true, provider: 'custom', fetchFn: answer(s, b) }), 'keep', `${s}`);
   }
   assert.equal(await followAnantf({ available: false, provider: 'custom', fetchFn: answer(401, { error: 'signed-out' }) }), 'keep');
+});
+
+test('page: a second person signed in at anantf on this browser signs out the first person\'s anantf-made sign-in, with a note', async () => {
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const tok = (uid) => `${b64({ alg: 'RS256' })}.${b64({ uid, aud: 'x' })}.sig`;
+  assert.equal(tokenUid(tok('u-ana')), 'u-ana');
+  assert.equal(tokenUid('nonsense'), null);
+  const follow = (status, body) => followAnantf({ available: true, provider: 'custom', uid: 'u-ana', fetchFn: answer(status, body) });
+  assert.equal(await follow(200, { token: tok('u-ana') }), 'keep', 'same person');
+  assert.equal(await follow(200, { token: tok('u-ben') }), 'changed', 'someone else now');
+  assert.equal(await follow(403, { error: 'no-tag' }), 'changed', 'an account without the tag (or the tag taken)');
+  assert.equal(await follow(403, { error: 'cross-site' }), 'keep');
+  assert.equal(await followAnantf({ available: true, provider: 'google.com', uid: 'u-ana', fetchFn: answer(200, { token: tok('u-ben') }) }), 'keep');
+  assert.match(followMessage('signed-out'), /signed out of anantf\.com/);
+  assert.match(followMessage('changed'), /different account/);
+  assert.equal(followMessage('keep'), '');
 });
