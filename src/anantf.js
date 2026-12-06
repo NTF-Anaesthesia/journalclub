@@ -37,10 +37,10 @@ export async function tryAnantf({ silent = false, available, fetchFn, signIn, st
 
 // A person who came in through anantf (Firebase provider 'custom') is signed out here too, on the next page load, when
 // the anantf sign-in on this browser no longer stands for them: 'signed-out' when anantf clearly says signed out (or
-// they were removed); 'changed' when anantf now answers for someone else (a token for another Firebase user) or for
-// an account without the Journal club tag. Offline, slow, ntf-id down or odd answers keep them signed in. Google
+// they were removed); 'other' when anantf now answers for someone else (a token for another Firebase user); 'no-tag'
+// for an account without the Journal club tag (or the tag was taken). Offline, slow, ntf-id down or odd answers keep them signed in. Google
 // sign-ins and every other provider are never touched. uid: the Firebase user signed in here now.
-// -> 'signed-out' | 'changed' | 'keep'
+// -> 'signed-out' | 'other' | 'no-tag' | 'keep'
 export async function followAnantf({ available, provider, uid, fetchFn, timeoutMs = 0 }) {
   if (!available || provider !== 'custom') return 'keep';
   const signal = timeoutMs && typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined;
@@ -51,10 +51,10 @@ export async function followAnantf({ available, provider, uid, fetchFn, timeoutM
   try { body = await res.json(); } catch { return 'keep'; }
   if (!body) return 'keep';
   if (res.status === 401) return body.error === 'signed-out' ? 'signed-out' : 'keep';
-  if (res.status === 403) return body.error === 'no-tag' ? 'changed' : 'keep';
+  if (res.status === 403) return body.error === 'no-tag' ? 'no-tag' : 'keep';
   if (res.status === 200 && uid && typeof body.token === 'string') {
     const other = tokenUid(body.token);
-    return other && other !== uid ? 'changed' : 'keep';
+    return other && other !== uid ? 'other' : 'keep';
   }
   return 'keep';
 }
@@ -71,7 +71,8 @@ export function tokenUid(token) {
 // What the signed-out page says after the follow step signed someone out (so it is never a silent sign-out).
 export function followMessage(r) {
   if (r === 'signed-out') return 'You signed out of anantf.com, so Journal club signed you out too.';
-  if (r === 'changed') return 'The anantf.com sign-in on this browser is now a different account, or one without Journal club access, so Journal club signed you out. Tap Sign in with anantf to go on.';
+  if (r === 'other') return 'The anantf.com sign-in on this browser is now a different account, so Journal club signed you out. Tap Sign in with anantf to go on as that account, or use Sign in with Google.';
+  if (r === 'no-tag') return 'Your anantf account has no Journal club access now, so Journal club signed you out. Ask an admin to add the Journal club tag on the anantf People page, or use Sign in with Google.';
   return '';
 }
 
