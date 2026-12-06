@@ -14,7 +14,7 @@ import { refresh as refreshOffline, clearAll as clearOffline, usage as offlineUs
 import { renderDeckRoute, DECK_ROUTES } from './decks.js';
 import { renderClubRoute, CLUB_ROUTES, loadClub, loadTemplate, saveClub, saveTemplate, fieldEditor } from './club.js';
 import { startKit } from './kit.js';
-import { anantfHost, signInUrl, tryAnantf, anantfMessage, OFF_KEY } from './anantf.js';
+import { anantfHost, signInUrl, tryAnantf, followAnantf, anantfMessage, OFF_KEY } from './anantf.js';
 
 startKit();
 
@@ -52,8 +52,18 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // The anantf sign-in (src/anantf.js): silent on load, a button on the signed-out page; Google stays beside it.
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private mode */ } } };
-const anantf = (silent) => tryAnantf({ silent, available: !emulator && anantfHost(location.hostname), timeoutMs: silent ? 6000 : 15000,
-  fetchFn: (u, o) => fetch(u, o), signIn: (t) => signInWithCustomToken(auth, t), store });
+const anantfOn = !emulator && anantfHost(location.hostname);
+const anantf = (silent) => tryAnantf({ silent, available: anantfOn, timeoutMs: silent ? 6000 : 15000,
+  fetchFn: (u, o) => fetch(u, o), signIn: (t) => signInWithCustomToken(auth, t), store, signedIn: () => !!auth.currentUser });
+// Once per page load, for a person who came in through anantf: signed out at id.anantf.com means signed out here too.
+let anantfFollowed = false;
+async function followAnantfOnce(u) {
+  if (anantfFollowed || !anantfOn) return;
+  anantfFollowed = true;
+  const provider = await u.getIdTokenResult().then((t) => t.signInProvider, () => null);
+  const r = await followAnantf({ available: anantfOn, provider, timeoutMs: 8000, fetchFn: (x, o) => fetch(x, o) });
+  if (r === 'signed-out' && auth.currentUser && auth.currentUser.uid === u.uid) await signOut(auth).catch(() => {});
+}
 let anantfNote = '';   // why the last anantf try did not sign in, shown on the signed-out page
 let anantfTried = false;
 
@@ -407,6 +417,7 @@ onAuthStateChanged(auth, async (u) => {
   if (!u && !user && !anantfTried) {
     anantfTried = true;
     const r = await anantf(true);
+    if (r.ok) anantfFollowed = true; // just signed in through anantf: no need to ask again on this load
     if (r.ok || auth.currentUser) return; // signed in meanwhile (here or in another tab): that auth change renders
     anantfNote = anantfMessage(r.error);
   }
@@ -418,6 +429,7 @@ onAuthStateChanged(auth, async (u) => {
   if (u && member) startServiceWorker();
   ready = true;
   render();
+  if (u) followAnantfOnce(u).catch(() => {});
 });
 getRedirectResult(auth).catch((e) => alert('Sign-in failed: ' + e.code));
 // A tap anywhere on a list card (paper, session, deck) opens its page: the card's first link, unless the tap was on another
