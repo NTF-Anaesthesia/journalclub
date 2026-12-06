@@ -193,11 +193,15 @@ test('page: a second person signed in at anantf on this browser signs out the fi
   assert.equal(tokenUid('nonsense'), null);
   const follow = (status, body) => followAnantf({ available: true, provider: 'custom', uid: 'u-ana', fetchFn: answer(status, body) });
   assert.equal(await follow(200, { token: tok('u-ana') }), 'keep', 'same person');
-  assert.equal(await follow(200, { token: tok('u-ben') }), 'changed', 'someone else now');
-  assert.equal(await follow(403, { error: 'no-tag' }), 'changed', 'an account without the tag (or the tag taken)');
+  assert.equal(await follow(200, { token: tok('u-ben') }), 'other', 'someone else now');
+  assert.equal(await follow(403, { error: 'no-tag' }), 'no-tag', 'an account without the tag (or the tag taken)');
   assert.equal(await follow(403, { error: 'cross-site' }), 'keep');
   assert.equal(await followAnantf({ available: true, provider: 'google.com', uid: 'u-ana', fetchFn: answer(200, { token: tok('u-ben') }) }), 'keep');
   assert.match(followMessage('signed-out'), /signed out of anantf\.com/);
-  assert.match(followMessage('changed'), /different account/);
+  assert.match(followMessage('other'), /different account/);
+  assert.doesNotMatch(followMessage('other'), /without Journal club access/);
+  assert.match(followMessage('no-tag'), /no Journal club access/);
+  assert.match(followMessage('no-tag'), /Sign in with Google/);
+  assert.doesNotMatch(followMessage('no-tag'), /Tap Sign in with anantf/);
   assert.equal(followMessage('keep'), '');
 });
