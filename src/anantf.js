@@ -72,7 +72,7 @@ export function tokenUid(token) {
 export function followMessage(r) {
   if (r === 'signed-out') return 'You signed out of anantf.com, so Journal club signed you out too.';
   if (r === 'other') return 'The anantf.com sign-in on this browser is now a different account, so Journal club signed you out. Tap Sign in with anantf to go on as that account, or use Sign in with Google.';
-  if (r === 'no-tag') return 'The anantf.com account signed in on this browser has no Journal club access now, so Journal club signed you out. If another anantf account of yours has access, sign in to anantf.com with that one; otherwise ask an admin to add the Journal club tag on the anantf People page, or use Sign in with Google.';
+  if (r === 'no-tag') return 'The anantf.com account signed in on this browser has no Journal club access now, so Journal club signed you out. If another anantf account of yours has access, open id.anantf.com, sign out there and sign in with that one; otherwise ask an admin to add the Journal club tag on the anantf People page, or use Sign in with Google.';
   return '';
 }
 

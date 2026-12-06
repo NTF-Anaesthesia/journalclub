@@ -205,5 +205,6 @@ test('page: a second person signed in at anantf on this browser signs out the fi
   assert.doesNotMatch(followMessage('no-tag'), /Tap Sign in with anantf/);
   assert.match(followMessage('no-tag'), /on this browser/);   // the usual cause: another anantf account (review round 4)
   assert.match(followMessage('no-tag'), /another anantf account of yours/);
+  assert.match(followMessage('no-tag'), /open id\.anantf\.com, sign out there/);   // a place to do it (review round 5)
   assert.equal(followMessage('keep'), '');
 });
