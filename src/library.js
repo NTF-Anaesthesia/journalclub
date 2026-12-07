@@ -19,6 +19,7 @@ import { sheet, snack, addToSheet, starSelected, refreshSelected, fillSelected, 
 import { saveState, loadState, clearState, retrying, httpError } from './jobstate.js';
 import { renderSaved, renderList } from './saved.js';
 import { isOffline, forget as forgetOffline, syncStarred } from './offline.js';
+import { forgetScroll } from './scroll.js';
 
 export const LIBRARY_ROUTES = ['library', 'add', 'import', 'paper', 'remove', 'lists', 'list', 'reindex', 'duplicates', 'read'];
 const NUS_PROXY = 'https://libproxy1.nus.edu.sg/login?url=';
@@ -123,7 +124,7 @@ const PDF_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" st
 // A tag pill on a row: show the library filtered to that tag.
 function showTag(t) {
   ui.filter = emptyFilter(); ui.filter.tag = t; ui.q = '';
-  if (location.hash === '#/library') renderSearch(); else location.hash = '#/library';
+  if (location.hash === '#/library') renderSearch(); else { forgetScroll('#/library'); location.hash = '#/library'; }
 }
 
 // Row: title, authors, journal and year, then pills (PDF opens the reader, Presented, tags filter the library).

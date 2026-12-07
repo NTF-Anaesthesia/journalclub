@@ -89,10 +89,14 @@ async function renderHome() {
   if (!up.children.length) up.append(c.el('<li class="muted">None planned.</li>'));
   if (!past.children.length) past.append(c.el('<li class="muted">None yet.</li>'));
   const older = [...past.children].slice(PAST_SHOWN);
-  if (older.length) {
+  // Show all is kept on this history entry, so Back from a session opened lower down finds the list still open.
+  if (older.length && !history.state?.pastAll) {
     older.forEach((li) => { li.hidden = true; });
     const more = c.el(`<button type="button" class="link">Show all ${past.children.length} past sessions</button>`);
-    more.onclick = () => { older.forEach((li) => { li.hidden = false; }); more.remove(); };
+    more.onclick = () => {
+      older.forEach((li) => { li.hidden = false; }); more.remove();
+      try { history.replaceState({ ...(history.state || {}), pastAll: true }, ''); } catch { /* ignore */ }
+    };
     $in(page, '#pastmore').append(more);
   }
   const box = $in(page, '#next');

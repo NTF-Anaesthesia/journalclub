@@ -14,6 +14,7 @@ import { refresh as refreshOffline, clearAll as clearOffline, usage as offlineUs
 import { renderDeckRoute, DECK_ROUTES } from './decks.js';
 import { renderClubRoute, CLUB_ROUTES, loadClub, loadTemplate, saveClub, saveTemplate, fieldEditor } from './club.js';
 import { startKit } from './kit.js';
+import { scrollMemory } from './scroll.js';
 import { anantfHost, signInUrl, tryAnantf, followAnantf, followMessage, anantfMessage, OFF_KEY } from './anantf.js';
 
 startKit();
@@ -446,5 +447,7 @@ document.addEventListener('click', (e) => {
   const a = card.querySelector('a[href^="#/"]');
   if (a) location.hash = a.getAttribute('href');
 });
-window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+// Going back lands where the list was scrolled to; opening a page starts at its top (src/scroll.js).
+const scroll = scrollMemory(view);
+window.addEventListener('hashchange', () => { const y = scroll.leave(); render(); scroll.arrive(y); });
 render();
